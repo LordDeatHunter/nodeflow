@@ -1,6 +1,7 @@
 import Vec2 from "./Vec2";
 import {
   DeepPartial,
+  NodeflowClipboard,
   NodeflowSettings,
   SelectableElementType,
   SerializedCompositeDefinition,
@@ -85,6 +86,7 @@ export default class NodeflowData {
   public static readonly DEFAULT_SETTINGS: NodeflowSettings = {
     allowCollision: false,
     canAddNodes: true,
+    canCopyPaste: false,
     canCreateConnections: true,
     canDeleteConnections: true,
     canDeleteNodes: true,
@@ -1619,6 +1621,25 @@ export default class NodeflowData {
                 this.changes.undo();
               }
               break;
+            case KEYBOARD_KEY_CODES.KEY_C:
+            case KEYBOARD_KEY_CODES.KEY_X:
+            case KEYBOARD_KEY_CODES.KEY_V: {
+              if (
+                !(event.ctrlKey || event.metaKey) ||
+                !this.settings.canCopyPaste
+              ) {
+                break;
+              }
+              event.preventDefault();
+              if (event.code === KEYBOARD_KEY_CODES.KEY_C) {
+                this.copySelection();
+              } else if (event.code === KEYBOARD_KEY_CODES.KEY_X) {
+                this.cutSelection();
+              } else {
+                this.pasteClipboard();
+              }
+              break;
+            }
             case KEYBOARD_KEY_CODES.KEY_A:
             case KEYBOARD_KEY_CODES.KEY_S:
             case KEYBOARD_KEY_CODES.KEY_D:
@@ -2297,6 +2318,111 @@ export default class NodeflowData {
       },
       hasHistoryGroup,
     );
+  }
+
+  // ─── Clipboard ───────────────────────────────────────────────────────────
+
+  /** What was last copied or cut, on any canvas. */
+  public static clipboard: NodeflowClipboard | undefined;
+
+  private canClipboardNode(node: SerializedNodeflowNode): boolean {
+    return this.settings.canClipboardNode?.(node) ?? true;
+  }
+
+  /**
+   * Puts the selected nodes on the clipboard, with the connections and
+   * groups among them. Returns the ids of the copied nodes; an empty
+   * selection leaves the clipboard as it was.
+   */
+  public copySelection(): Array<string> {
+    const nodes = this.mouseData.heldNodes
+      .map((node) => node.serialize())
+      .filter((node) => this.canClipboardNode(node));
+    if (nodes.length === 0) return [];
+
+    const ids = new Set(nodes.map((node) => node.id));
+    NodeflowData.clipboard = deepCopy({
+      nodes,
+      connections: nodes.flatMap((node) =>
+        this.nodes
+          .get(node.id)!
+          .serializeConnections()
+          .filter((connection) => ids.has(connection.destinationNodeId)),
+      ),
+      groups: Array.from(this.groups.values())
+        .map((group) => group.serialize())
+        .filter((group) => group.nodeIds.every((id) => ids.has(id))),
+    });
+    return Array.from(ids);
+  }
+
+  /** Copies the selected nodes, then removes them as one undo step. */
+  public cutSelection(): Array<string> {
+    if (!this.settings.canDeleteNodes) return [];
+    const ids = this.copySelection();
+    const historyGroup = Changes.evaluateHistoryGroup();
+    ids.forEach((id) => this.removeNode(id, historyGroup));
+    return ids;
+  }
+
+  /**
+   * Adds the clipboard's nodes, with their connections and groups, as one
+   * undo step and selects them. They keep their layout, with its top-left
+   * corner at `position` (canvas space; the cursor by default).
+   */
+  public pasteClipboard(
+    position: Vec2 = this.transformVec2ToCanvas(this.mouseData.mousePosition),
+  ): Array<NodeflowNodeData> {
+    const clipboard = NodeflowData.clipboard;
+    if (!clipboard || !this.settings.canAddNodes) return [];
+    const nodes = clipboard.nodes.filter((node) => this.canClipboardNode(node));
+    if (nodes.length === 0) return [];
+
+    const origin = Vec2.of(
+      Math.min(...nodes.map((node) => node.position.x)),
+      Math.min(...nodes.map((node) => node.position.y)),
+    );
+    const offset = this.snapPositionToGrid(position.subtract(origin));
+    const historyGroup = Changes.evaluateHistoryGroup();
+    const idMap = new Map<string, string>();
+
+    const pasted = nodes.map((node) => {
+      const added = this.addNode(
+        {
+          ...deepCopy(node),
+          id: undefined,
+          position: Vec2.of(node.position.x, node.position.y)
+            .add(offset)
+            .serialize(),
+        },
+        historyGroup,
+      );
+      idMap.set(node.id, added.id);
+      return added;
+    });
+
+    clipboard.connections.forEach((connection) => {
+      const sourceNodeId = idMap.get(connection.sourceNodeId);
+      const destinationNodeId = idMap.get(connection.destinationNodeId);
+      if (!sourceNodeId || !destinationNodeId) return;
+      this.addConnection(
+        { ...deepCopy(connection), sourceNodeId, destinationNodeId },
+        historyGroup,
+      );
+    });
+
+    clipboard.groups.forEach(({ id: _id, nodeIds, ...group }) =>
+      this.addGroup(
+        nodeIds.flatMap((id) => idMap.get(id) ?? []),
+        deepCopy(group),
+        historyGroup,
+      ),
+    );
+
+    this.mouseData.clearSelections();
+    pasted.forEach((node) => this.mouseData.selections.addNode(node));
+    this.publishContentChanged();
+    return pasted;
   }
 
   // ─── Groups ───────────────────────────────────────────────────────────────

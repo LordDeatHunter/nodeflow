@@ -35,6 +35,9 @@ const [canvasData, Canvas] = createSolidNodeflow(
   {
     ...BLUEPRINT_SETTINGS,
     resolveNodeDisplay: (node) => resolveNodeDisplay(node),
+    // Pasting must not put the edited type inside itself either.
+    canClipboardNode: (node) =>
+      BLUEPRINT_SETTINGS.canClipboardNode!(node) && !containsLockedType(node),
   },
   (nodeflow: NodeflowData) => new BPCurveFunctions(nodeflow),
 );
@@ -282,6 +285,12 @@ export const isTypeLockedInEditor = (templateId: string): boolean => {
     containsType(Object.values(template.definition.nodes), current.templateId)
   );
 };
+
+/** Whether `node`, or any node nested in it, is of a locked type. */
+const containsLockedType = (node: SerializedNodeflowNode): boolean =>
+  (node.customData?.templateId !== undefined &&
+    isTypeLockedInEditor(node.customData.templateId)) ||
+  Object.values(node.composite?.nodes ?? {}).some(containsLockedType);
 
 /**
  * Why the edited type cannot be saved yet: every inner connector must be

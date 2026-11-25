@@ -105,6 +105,11 @@ export type NodeflowSettings = {
    * Defaults to "solid".
    */
   defaultLineDash: LineDash;
+  /**
+   * Whether Ctrl/Cmd+C, X and V copy, cut and paste the selected nodes (see
+   * `NodeflowData.copySelection`). Defaults to false.
+   */
+  canCopyPaste: boolean;
   canCreateConnections: boolean;
   canDeleteConnections: boolean;
   canDeleteNodes: boolean;
@@ -199,7 +204,22 @@ export type NodeflowSettings = {
   resolveNodeDisplay?: (
     node: Partial<SerializedNodeflowNode>,
   ) => DisplayFunc | undefined;
+  /**
+   * Which nodes may be copied off or pasted onto this canvas. Nodes it
+   * rejects are left out of a copy (and stay put on a cut) or skipped on a
+   * paste. All nodes are allowed by default.
+   */
+  canClipboardNode?: (node: SerializedNodeflowNode) => boolean;
 };
+
+/** Nodes copied by `NodeflowData.copySelection`, shared by all canvases. */
+export interface NodeflowClipboard {
+  nodes: Array<SerializedNodeflowNode>;
+  /** Connections between the copied nodes. */
+  connections: Array<SerializedConnection>;
+  /** Groups whose members were all copied. */
+  groups: Array<SerializedNodeflowGroup>;
+}
 
 export enum SelectableElementType {
   Connector = "connector",

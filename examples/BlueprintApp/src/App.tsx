@@ -255,7 +255,8 @@ const App: Component = () => {
                   <>
                     Drag a node onto the canvas to add it, or right-click
                     (long-press) it for more. Select nodes to group them or turn
-                    them into a derived node.
+                    them into a derived node, or Ctrl+C/X/V to copy, cut and
+                    paste them.
                   </>
                 }
               >

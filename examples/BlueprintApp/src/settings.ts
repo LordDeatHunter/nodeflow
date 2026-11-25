@@ -12,4 +12,7 @@ export const BLUEPRINT_SETTINGS: Partial<NodeflowSettings> = {
   snapNodeSizeToGrid: true,
   groupPadding: GRID_SIZE,
   groupHeaderHeight: 36,
+  canCopyPaste: true,
+  // The editor's terminals stand for a type's ports; they are never copied.
+  canClipboardNode: (node) => node.customData?.type !== "terminal",
 };
