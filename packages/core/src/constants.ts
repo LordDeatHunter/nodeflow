@@ -1,6 +1,9 @@
 /** Milliseconds between node drag auto-scroll steps. */
 export const DRAG_EDGE_SCROLL_INTERVAL = 16;
 
+/** Stroke width of the invisible hit area around connection curves. */
+export const CURVE_HIT_WIDTH = 16;
+
 /** [MDN Reference](https://developer.mozilla.org/docs/Web/API/MouseEvent/buttons) */
 export enum MOUSE_BUTTONS {
   LEFT = 0,

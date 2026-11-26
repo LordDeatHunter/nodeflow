@@ -5,6 +5,7 @@ import {
   SelectableElementCSS,
   NodeConnector,
   getLineDashArray,
+  CURVE_HIT_WIDTH,
 } from "@nodeflow-lib/core";
 
 interface NodeCurveProps {
@@ -113,15 +114,6 @@ const NodeCurve: Component<NodeCurveProps> = (props) => {
   return (
     <>
       <path
-        onPointerDown={(event) => {
-          const data = curveData();
-          if (!data) return;
-          props.nodeflowData.eventStore.onPointerDownInNodeCurve.publish({
-            event,
-            sourceConnector: data.sourceConnector,
-            destinationConnector: data.destinationConnector,
-          });
-        }}
         d={curveData()?.path}
         stroke="black"
         stroke-width={1}
@@ -131,9 +123,29 @@ const NodeCurve: Component<NodeCurveProps> = (props) => {
           [props.css?.normal ?? ""]: true,
           [props.css?.selected ?? ""]: isSelected(),
         }}
+        style={{ "pointer-events": "none" }}
+      />
+      {/* Wide invisible stroke so thin lines are easy to tap. */}
+      <path
+        onPointerDown={(event) => {
+          const data = curveData();
+          if (!data) return;
+          props.nodeflowData.eventStore.onPointerDownInNodeCurve.publish({
+            event,
+            sourceConnector: data.sourceConnector,
+            destinationConnector: data.destinationConnector,
+          });
+        }}
+        // Touch fires touchstart separately from pointerdown; without this the
+        // canvas's touchstart handler clears the selection just made.
+        onTouchStart={(event) => event.stopPropagation()}
+        d={curveData()?.path}
+        stroke="transparent"
+        stroke-width={CURVE_HIT_WIDTH}
+        fill="none"
         style={{
           cursor: "pointer",
-          "pointer-events": "visibleStroke",
+          "pointer-events": "stroke",
         }}
       />
       <Show when={props.nodeflowData.settings.debugMode}>

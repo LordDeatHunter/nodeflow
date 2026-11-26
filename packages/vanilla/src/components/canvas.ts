@@ -1,4 +1,5 @@
 import {
+  CURVE_HIT_WIDTH,
   NodeflowCss,
   NodeflowData,
   NodeConnector,
@@ -38,6 +39,8 @@ export const disposeCanvas = (data: NodeflowData): void => {
 
 interface CurveElement {
   path: SVGPathElement;
+  /** Wide invisible stroke that receives presses, so thin lines are easy to tap. */
+  hit?: SVGPathElement;
   anchors?: DebugAnchors;
   /** Last rendered state, so unchanged curves skip DOM writes. */
   key: string;
@@ -194,11 +197,19 @@ export const renderCanvas = (
           if (!element) {
             const path = createPathElement();
             path.setAttribute("id", `curve-${curveId}`);
-            path.style.cursor = "pointer";
-            path.style.pointerEvents = "visibleStroke";
+            path.style.pointerEvents = "none";
+            const hit = createPathElement("transparent");
+            hit.setAttribute("stroke-width", String(CURVE_HIT_WIDTH));
+            hit.style.cursor = "pointer";
+            hit.style.pointerEvents = "stroke";
+            // Touch fires touchstart separately from pointerdown; without this
+            // the canvas's touchstart handler clears the selection just made.
+            hit.addEventListener("touchstart", (event) =>
+              event.stopPropagation(),
+            );
             // Resolved on each press: undo/redo may replace the connectors.
             const ids = [nodeId, connector.id, destNodeId, destConnector.id];
-            path.addEventListener("pointerdown", (event) => {
+            hit.addEventListener("pointerdown", (event) => {
               const sourceConnector = data.nodes
                 .get(ids[0])
                 ?.getConnector(ids[1]);
@@ -213,7 +224,8 @@ export const renderCanvas = (
               });
             });
             svg.appendChild(path);
-            element = { path, key: "" };
+            svg.appendChild(hit);
+            element = { path, hit, key: "" };
             curveElements.set(curveId, element);
           }
 
@@ -244,6 +256,7 @@ export const renderCanvas = (
           element.key = key;
 
           element.path.setAttribute("d", curve.path);
+          element.hit?.setAttribute("d", curve.path);
           element.path.setAttribute("class", className);
           applyLineDash(element.path, data, dest.dash);
 
@@ -266,6 +279,7 @@ export const renderCanvas = (
     curveElements.forEach((element, id) => {
       if (activeCurveIds.has(id)) return;
       element.path.remove();
+      element.hit?.remove();
       removeDebugAnchors(element.anchors);
       curveElements.delete(id);
     });
